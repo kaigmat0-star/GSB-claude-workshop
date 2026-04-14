@@ -74,11 +74,13 @@ export function useInterview() {
         }),
       });
 
+      const data = await res.json();
+
       if (!res.ok) {
-        throw new Error('Failed to generate question');
+        throw new Error(data.error || 'Failed to generate question');
       }
 
-      const question: GeneratedQuestion = await res.json();
+      const question: GeneratedQuestion = data;
       setState((s) => ({
         ...s,
         currentQuestion: question,
@@ -88,11 +90,11 @@ export function useInterview() {
         feedback: null,
         isLoading: false,
       }));
-    } catch {
+    } catch (e) {
       setState((s) => ({
         ...s,
         isLoading: false,
-        error: 'Failed to generate question. Please check your API key and try again.',
+        error: e instanceof Error ? e.message : 'Failed to generate question. Please check your API key and try again.',
       }));
     }
   }, [state.category, state.difficulty, state.jobDescription]);

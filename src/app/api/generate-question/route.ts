@@ -38,7 +38,8 @@ export async function POST(request: Request) {
       multipleChoiceOptions: parsed.multipleChoiceOptions,
     });
   } catch (error) {
-    console.error('Failed to generate question:', error);
-    return Response.json({ error: 'Failed to generate question' }, { status: 500 });
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('Failed to generate question:', message);
+    return Response.json({ error: `Failed to generate question: ${message}` }, { status: 500 });
   }
 }
