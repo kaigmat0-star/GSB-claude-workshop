@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Interactive Galaxy</title>
+<style>
+  * { margin: 0; padding: 0; }
+  body { background: #000; overflow: hidden; cursor: crosshair; }
+  canvas { display: block; }
+  #info {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    color: rgba(255,255,255,0.5); font: 14px system-ui; text-align: center;
+    pointer-events: none; user-select: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="info">click & drag to warp space / scroll to zoom / double-click to explode</div>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W, H;
+function resize() { W = canvas.width = innerWidth; H = canvas.height = innerHeight; }
+resize();
+addEventListener('resize', resize);
+
+const NUM = 3000;
+const particles = [];
+const colors = [
+  [120, 160, 255],  // blue
+  [200, 140, 255],  // purple
+  [255, 180, 120],  // orange
+  [255, 120, 160],  // pink
+  [100, 220, 255],  // cyan
+];
+
+for (let i = 0; i < NUM; i++) {
+  const angle = Math.random() * Math.PI * 2;
+  const armOffset = Math.floor(Math.random() * 4) * (Math.PI / 2);
+  const dist = Math.random() ** 0.5 * Math.min(W, H) * 0.4;
+  const spiral = dist * 0.005;
+  const color = colors[Math.floor(Math.random() * colors.length)];
+  const brightness = 0.3 + Math.random() * 0.7;
+
+  particles.push({
+    angle: angle + armOffset + spiral,
+    dist,
+    x: 0, y: 0,
+    vx: 0, vy: 0,
+    size: Math.random() * 2 + 0.5,
+    color,
+    brightness,
+    speed: 0.0003 + Math.random() * 0.0005,
+    wobble: Math.random() * Math.PI * 2,
+    wobbleSpeed: 0.01 + Math.random() * 0.02,
+    wobbleAmt: 2 + Math.random() * 8,
+  });
+}
+
+let mouse = { x: W / 2, y: H / 2, down: false, force: 0 };
+let zoom = 1;
+let centerX = W / 2, centerY = H / 2;
+let explosions = [];
+
+canvas.addEventListener('mousedown', e => { mouse.down = true; mouse.x = e.clientX; mouse.y = e.clientY; });
+canvas.addEventListener('mouseup', () => { mouse.down = false; mouse.force = 0; });
+canvas.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoom *= e.deltaY > 0 ? 0.95 : 1.05;
+  zoom = Math.max(0.3, Math.min(5, zoom));
+}, { passive: false });
+canvas.addEventListener('dblclick', e => {
+  explosions.push({ x: e.clientX, y: e.clientY, time: 0, strength: 15 });
+});
+
+let time = 0;
+
+function draw() {
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+  ctx.fillRect(0, 0, W, H);
+
+  if (mouse.down) mouse.force = Math.min(mouse.force + 0.5, 20);
+
+  centerX = W / 2;
+  centerY = H / 2;
+  time++;
+
+  // Update explosions
+  for (let exp of explosions) exp.time++;
+  explosions = explosions.filter(e => e.time < 60);
+
+  for (let p of particles) {
+    p.angle += p.speed;
+    p.wobble += p.wobbleSpeed;
+
+    const baseX = centerX + Math.cos(p.angle) * p.dist * zoom;
+    const baseY = centerY + Math.sin(p.angle) * p.dist * zoom;
+
+    const wobX = Math.cos(p.wobble) * p.wobbleAmt * zoom;
+    const wobY = Math.sin(p.wobble * 1.3) * p.wobbleAmt * zoom;
+
+    let targetX = baseX + wobX;
+    let targetY = baseY + wobY;
+
+    // Mouse gravity/repulsion
+    if (mouse.down && mouse.force > 0) {
+      const dx = mouse.x - targetX;
+      const dy = mouse.y - targetY;
+      const dist = Math.sqrt(dx * dx + dy * dy) + 1;
+      const force = mouse.force / dist * 3;
+      p.vx += dx * force * 0.001;
+      p.vy += dy * force * 0.001;
+    }
+
+    // Explosions
+    for (let exp of explosions) {
+      const dx = targetX - exp.x;
+      const dy = targetY - exp.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) + 1;
+      if (dist < 300 && exp.time < 10) {
+        const force = exp.strength / dist * (10 - exp.time);
+        p.vx += (dx / dist) * force;
+        p.vy += (dy / dist) * force;
+      }
+    }
+
+    p.vx *= 0.95;
+    p.vy *= 0.95;
+
+    p.x += (targetX - p.x) * 0.03 + p.vx;
+    p.y += (targetY - p.y) * 0.03 + p.vy;
+
+    // Pulsing brightness
+    const pulse = 0.7 + 0.3 * Math.sin(time * 0.02 + p.wobble);
+    const b = p.brightness * pulse;
+    const [r, g, bl] = p.color;
+
+    const size = p.size * zoom;
+
+    // Glow
+    if (size > 1) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, size * 3, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${r},${g},${bl},${b * 0.05})`;
+      ctx.fill();
+    }
+
+    // Core
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, size, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${r},${g},${bl},${b})`;
+    ctx.fill();
+  }
+
+  // Center glow
+  const grad = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, 80 * zoom);
+  grad.addColorStop(0, 'rgba(255, 220, 180, 0.15)');
+  grad.addColorStop(0.5, 'rgba(200, 150, 255, 0.05)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(centerX - 100 * zoom, centerY - 100 * zoom, 200 * zoom, 200 * zoom);
+
+  requestAnimationFrame(draw);
+}
+
+draw();
+</script>
+</body>
+</html>
