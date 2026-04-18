@@ -9,7 +9,14 @@
       "Bash(kill %1)",
       "mcp__Claude_Preview__preview_start",
       "Bash(xargs kill:*)",
-      "Bash(gh auth:*)"
+      "Bash(gh auth:*)",
+      "Bash(gh repo *)",
+      "Read(//private/tmp/startup-radar-template/**)",
+      "Read(//private/tmp/startup-radar-template/sources/**)",
+      "Read(//private/tmp/startup-radar-template/scheduling/**)",
+      "Bash(pip3 --version)",
+      "Bash(pip3 install *)",
+      "Bash(gh pr *)"
     ]
   }
 }
